@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eye of Moscow</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        #map {
+            height: 800px;
+            width: 100%;
+        }
+        #coords {
+            margin-top: 10px;
+        }
+        /* Style pour le divIcon personnalisé */
+        .custom-marker {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: white;
+            border-radius: 50%;
+            border: 2px solid;
+            width: 30px;
+            height: 30px;
+            font-size: 12px;
+            font-weight: bold;
+            color: black;
+            text-align: center;
+        }
+        .red-pin-marker {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: red;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            font-size: 12px;
+            color: white;
+            text-align: center;
+            border: 2px solid white;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body>
+
+<div id="connected-users" style="position: fixed; top: 10px; right: 10px; background-color: white; padding: 10px; border: 1px solid #ccc; border-radius: 5px; display: flex; align-items: center; box-shadow: 0px 0px 10px rgba(0,0,0,0.1); z-index: 1000;">
+    <i class="fas fa-user" style="font-size: 20px; margin-right: 8px;"></i>
+    <span id="user-count">Personnes connectées : 0</span>
+</div>
+
+<div id="map"></div>
+
+<!-- Ajouter des éléments pour afficher les coordonnées -->
+<div id="coords">
+    <p id="latitude">Latitude: </p>
+    <p id="longitude">Longitude: </p>
+</div>
+
+<script>
+    // Initialiser la carte
+    var map = L.map('map').setView([48.199,-3.0152], 19); // Initialiser avec les coordonnées de Mûr-de-Bretagne
+
+    // Ajouter le fond de carte
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 30,
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+
+    var markers = {};
+    var userMarkers = [];
+
+    var colors = [
+        "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#FF00FF", 
+        "#00FFFF", "#800000", "#008000", "#000080", "#FF0000", 
+        "#800080", "#008080", "#C0C0C0", "#FFA500", "#A52A2A", 
+        "#5F9EA0", "#D2691E", "#FF1493", "#4B0082", "#2E8B57"
+    ];
+
+    // Connexion au serveur WebSocket
+    //var socket = new WebSocket('ws://127.0.0.1:8080');
+    var socket = new WebSocket('ws://172.20.26.74:8081');
+
+    boats={};
+
+    function parseJsonMessage(message) {
+        try {
+            // Convertir le message JSON en un objet JavaScript
+            const data = JSON.parse(message);
+
+            // Boucle sur chaque clé dans l'objet JSON
+            for (const key in data) {
+                if (data.hasOwnProperty(key)) {
+                    const entry = data[key];
+                    console.log('ID:', key, 'Latitude:', entry.latitude, 'Longitude:', entry.longitude, 'Temps:', entry.time);
+                    boats[key] = entry;
+                }
+            }
+
+            updateMap(boats);
+
+        } catch (error) {
+            console.error("Erreur lors de l'analyse du message JSON :", error);
+            return "<p>Erreur lors de l'analyse du message JSON.</p>";
+        }
+    }
+
+    function calculateTimeDifference(timeString) {
+        // Extraire l'année, le mois, le jour, l'heure, les minutes et les secondes du format "YYYY-MM-DD-HH-MM-SS"
+        const [year, month, day, hour, minute, second] = timeString.split('-').map(Number);
+
+        // Créer un objet Date pour la date passée
+        const pastDate = new Date(year, month - 1, day, hour, minute, second);
+
+        // Obtenir l'heure actuelle
+        const currentDate = new Date();
+
+        // Calculer la différence en millisecondes
+        const differenceInMs = currentDate - pastDate;
+
+        // Convertir la différence en secondes, minutes, heures, jours
+        const differenceInSeconds = Math.floor(differenceInMs / 1000);
+        const differenceInMinutes = Math.floor(differenceInSeconds / 60);
+        const differenceInHours = Math.floor(differenceInMinutes / 60);
+        const differenceInDays = Math.floor(differenceInHours / 24);
+
+        // Déterminer le format approprié à afficher
+        if (differenceInDays > 0) {
+            return `${differenceInDays} jour(s)`;
+        } else if (differenceInHours > 0) {
+            return `${differenceInHours} heure(s)`;
+        } else if (differenceInMinutes > 0) {
+            return `${differenceInMinutes} minute(s)`;
+        } else {
+            return `${differenceInSeconds} seconde(s)`;
+        }
+    }
+
+    // Fonction pour supprimer un marqueur
+    function removeMarker(markerId) {
+        const marker = map._layers[markerId]; // Récupérer le marqueur par son identifiant
+        if (marker) {
+            map.removeLayer(marker); // Supprimer le marqueur de la carte
+        }
+    }
+
+    function throttle(func, delay) {
+        let lastCall = 0;
+        return function(...args) {
+            const now = new Date().getTime();
+            if (now - lastCall >= delay) {
+                lastCall = now;
+                func(...args);
+            }
+        };
+    }
+
+    // Mise à jour du marqueur, de la vue de la carte, et des coordonnées affichées
+    function updateMap(boats) {
+        for (const key in boats) {
+            if (boats.hasOwnProperty(key)) {
+                const entry = boats[key];
+                const gpsId = key;
+                const latitude = entry.latitude;
+                const longitude = entry.longitude;
+                const time = entry.time;
+                updateMarker(gpsId, latitude, longitude,time);
+            }
+        }
+    }
+
+    function updateMarker(gpsId, latitude, longitude, time) {
+        const gpsShortId = gpsId.slice(-2);
+
+        const colorIndex = parseInt(gpsShortId, 10) % colors.length;
+        const markerColor = colors[colorIndex];
+
+        const delay=calculateTimeDifference(time);
+        var color=markerColor;
+        
+        //if delay>1min, change color
+        if (((delay.split(' ')[0])>1 && (delay.split(' ')[1]=='minute(s)') || (delay.split(' ')[1]=='heure(s)')|| (delay.split(' ')[1]=='jour(s)'))) {
+            color='grey';
+        }
+
+        const customIcon = L.divIcon({
+            html: `<div class="custom-marker" style="border-color: ${color}; color: ${color};">${gpsShortId}</div>`,
+            className: ''  // Désactiver la classe par défaut de Leaflet pour un styling personnalisé
+        });
+
+        // Vérifier si un marqueur existe déjà pour cet identifiant GPS
+        if (!markers[gpsShortId]) {
+            // Créer un nouveau marqueur pour cet identifiant GPS
+            markers[gpsShortId] = L.marker([latitude, longitude],{ icon: customIcon }).addTo(map).bindPopup(`<div style="text-align: center;">Bateau ID: ${gpsShortId}<br>Last answer: ${calculateTimeDifference(time)}`, {
+                offset: [10, 0] // Décale le popup vers le haut pour le centrer au-dessus du marqueur
+            });
+        } else {
+            // Mettre à jour la position du marqueur existant
+            markers[gpsShortId].setLatLng([latitude, longitude]);
+            markers[gpsShortId].setIcon(customIcon);
+            markers[gpsShortId].getPopup().setContent(`<div style="text-align: center;">Bateau ID: ${gpsShortId}<br>Last answer: ${calculateTimeDifference(time)}`);
+        }
+
+        // Mettre à jour la vue de la carte pour centrer sur le dernier point
+        // map.setView([48.199,-3.0152], 20);
+
+        // Mettre à jour les éléments HTML pour afficher les coordonnées
+        const throttledUpdateMap = throttle(updateMap, 500);
+    }
+
+    const redPinIcon = L.divIcon({
+        html: `<div class="red-pin-marker"></div>`,
+        className: ''
+    });
+
+    // Ajouter un événement de clic sur la carte pour créer un marqueur personnalisé
+    map.on('click', function(e) {
+        const customUserMarker = L.divIcon({
+            html: `<div class="user-marker"></div>`,
+            className: ''  // Désactiver la classe par défaut de Leaflet pour un styling personnalisé
+        });
+
+        // Créer un nouveau marqueur à la position du clic
+        const newMarker = L.marker([e.latlng.lat, e.latlng.lng], { icon: redPinIcon }).addTo(map);
+
+        newMarker.bindPopup(`<div style="text-align: center;">Position: <br>Latitude: ${e.latlng.lat.toFixed(5)}<br>Longitude: ${e.latlng.lng.toFixed(5)}</div><br>
+                                <button onclick="removeMarker(${newMarker._leaflet_id})" style="display: block; margin: 10px auto;">Supprimer</button>`, {
+                offset: [6, 0] // Décale le popup vers le haut pour le centrer au-dessus du marqueur
+            });
+
+        // Ajouter le marqueur au tableau des marqueurs de l'utilisateur
+        userMarkers.push(newMarker);
+    });
+
+    map.on('mousemove', function(e) {
+        document.getElementById('latitude').textContent = `Latitude: ${e.latlng.lat.toFixed(5)}`;
+        document.getElementById('longitude').textContent = `Longitude: ${e.latlng.lng.toFixed(5)}`;
+    });
+
+    // Écouter les messages WebSocket
+    socket.onmessage = function(event) {
+        const data = event.data.trim();
+        const index_excl=data.indexOf("!");
+        document.getElementById('user-count').textContent = `Personnes connectées : ${data.slice(index_excl+1)}`;
+        parseJsonMessage(data.slice(0,index_excl));
+    };
+
+    socket.onopen = function() {
+        console.log('Connecté au serveur WebSocket');
+    };
+
+    socket.onclose = function() {
+        console.log('Déconnecté du serveur WebSocket');
+    };
+
+    socket.onerror = function(error) {
+        console.error('Erreur WebSocket :', error);
+    };
+
+    // Mise à jour de la carte toutes les secondes (optionnel)
+    setInterval(() => {
+        updateMap(boats);
+    }, 1000);
+</script>
+
+</body>
+</html>

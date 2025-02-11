@@ -6,7 +6,10 @@ HOST = '127.0.0.1'  # Écoute sur toutes les interfaces réseau disponibles
 PORT = 3000        # Port du serveur TCP
 
 UDP_IP = "172.20.26.77"  # '0.0.0.0' means all available network interfaces
+UDP_IP = "172.20.26.74"  # '0.0.0.0' means all available network interfaces
+#UDP_IP = "172.20.26.219"  # '0.0.0.0' means all available network interfaces
 UDP_PORT = 17711      # Choose a port number that is not already in use
+#UDP_PORT = 17712      # Choose a port number that is not already in use
 
 # Création d'un socket TCP
 server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -34,7 +37,7 @@ try:
         try:
             while True:
                 data, addr = sock.recvfrom(1024)  # Buffer size of 1024 bytes
-                # print(f"Received message from {addr}: {data.decode('utf-8')}")
+                print(f"Received message from {addr}: {data.decode('utf-8')}")
                 client_socket.sendall(data)
 
         except Exception as e:
