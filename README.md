@@ -9,11 +9,17 @@ cd ddboat/c/lora-daemon
 On the DDBoat the communication is done via lora-daemon service. This can be monitored with the logs :
 ```bash
 journalctl -u lora-daemon.service
-
+```
 On the monitor laptop, open a first teminal
 ```bash
 cd ~/ddboat/lora_base_viewer
 python3 link_lora_tcp.py
+```
+
+If the LORA ground station isn't turned on, it can be replaced by a replay of the log files. Then in the first terminal write instead:
+```bash
+cd ~/ddboat/lora_base_viewer
+python3 simuate_loratxt.py
 ```
 
 On the monitor laptop, open a second terminal
