@@ -24,7 +24,7 @@ journalctl -u lora-daemon.service
 ```
 
 ### Monitor Laptop  - display the DDBoats locations
-#### UDP bridge
+#### Step 1 - Set UDP bridge
 On the monitor laptop, open a first teminal to execute the UDP bridge between the "lora-server-daemon" and the display programm :
 ```bash
 cd ~/ddboat/lora_base_viewer
@@ -38,14 +38,14 @@ cd ~/ddboat/lora_base_viewer
 python3 simulate_loratxt.py
 ```
 
-#### Process the data to make a web display
+#### Step 2 - Process the data to make a web display
 On the monitor laptop, open a second terminal
 ```bash
 cd ~/ddboat/lora_base_viewer
 node websocket-server.js
 ```
 
-#### Get the display in the browser
+#### Step 3 - Get the display in the browser
 On the monitor laptop, start Firefox to display the URL :
 ```bash
 file:///home/rob/ddboat/lora_base_viewer/ddboat.html
