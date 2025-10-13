@@ -1,0 +1,2 @@
+socket 2 creation failed: Too many open files
+sendto failed for 2: Bad file descriptor
