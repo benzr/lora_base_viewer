@@ -6,7 +6,8 @@ First test if the ground station has booted correctly and is seen on DARTAP
 ```bash
 ping 172.20.25.199
 ```
-If ping does not work, stop and restart ground  station. If after some tries, nothing works. Create a new sd-card from the image : /home/pi/ddboat/sdcard/sdcard-groundstation-20251029.img.
+If ping does not work, stop and restart ground  station. If DARTAP network is working, and, after some tries, the ground station is not visible, it's sd-card may be broken. Create a new sd-card from the image : /home/rob/ddboat/sdcard/sdcard-groundstation-20251029.img on LATITUDE130 laptop.
+
 If ping works, open a terminal on on the ground station :
 ```bash
 ssh pi@172.20.25.199
